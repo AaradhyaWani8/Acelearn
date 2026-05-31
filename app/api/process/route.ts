@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getGeminiClient } from '../../gemini';
 
-// Use require to safely bypass Next.js Turbopack type checking for older packages
-const pdfParse = require('pdf-parse'); 
+// Using the Vercel-optimized fork to stop runtime binary crashes
+const pdfParse = require('pdf-parse-fork'); 
 
-// Force Vercel to use a full Node.js environment instead of Edge runtime
 export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
@@ -18,8 +17,8 @@ export async function POST(req: Request) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     
-    // Pass an empty pagerender function to prevent pdf-parse from looking for local fallback assets
-    const pdfData = await pdfParse(buffer, { pagerender: () => {} });
+    // Parse using the stable fork engine
+    const pdfData = await pdfParse(buffer);
     const textContext = pdfData.text;
 
     if (!textContext || !textContext.trim()) {
@@ -66,7 +65,6 @@ export async function POST(req: Request) {
     \${textContext}
     `;
 
-    // Lazily load the Gemini client here to avoid static evaluation crashes during compilation
     const ai = getGeminiClient();
 
     const response = await ai.models.generateContent({
