@@ -1,29 +1,42 @@
 import { NextResponse } from 'next/server';
-import { ai } from '../../gemini';
+import { getGeminiClient } from '../../gemini';
 
 export async function POST(req: Request) {
   try {
-    const { message, documentText, history } = await req.json();
+    const { messages, documentText } = await req.json();
+
+    if (!messages || !Array.isArray(messages)) {
+      return NextResponse.json({ error: 'Invalid or missing messages array' }, { status: 400 });
+    }
+
+    // Safely pull the authenticated Gemini instance inside the operational runtime
+    const ai = getGeminiClient();
 
     const systemInstruction = `
-    You are a strictly grounded Document Vault AI Assistant. 
-    Your core mandate is to answer the user's queries using ONLY the source material provided below.
-    If the answer cannot be confidently derived directly from the document context, politely inform the student that the information lies outside the uploaded notes framework.
-
-    Context Document Material:
-    ${documentText}
+    You are Acelearn, an advanced AI study assistant tutor. 
+    You have access to the context of the user's uploaded document. Use it to answer their questions accurately.
+    
+    Uploaded Document Context:
+    ${documentText || "No document uploaded yet."}
     `;
+
+    // Map your historical state array into format objects matching the GenAI SDK spec
+    const contents = messages.map((m: any) => ({
+      role: m.role === 'user' ? 'user' : 'model',
+      parts: [{ text: m.content }]
+    }));
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
-      contents: [...(history || []), { role: 'user', parts: [{ text: message }] }],
+      contents: contents,
       config: {
-        systemInstruction: systemInstruction
+        systemInstruction: systemInstruction,
       }
     });
 
-    return NextResponse.json({ reply: response.text });
+    return NextResponse.json({ content: response.text || "" });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error(error);
+    return NextResponse.json({ error: 'Chat routing processing failure: ' + error.message }, { status: 500 });
   }
 }

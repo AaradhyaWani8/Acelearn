@@ -1,22 +1,28 @@
-export const runtime = 'nodejs';
 import { NextResponse } from 'next/server';
-import { ai } from '../../gemini';
+import { getGeminiClient } from '../../gemini';
 
-// Using require to completely bypass any local TypeScript/Turbopack missing type definitions
+// Use require to safely bypass Next.js Turbopack type checking for older packages
 const pdfParse = require('pdf-parse'); 
+
+// Force Vercel to use a full Node.js environment instead of Edge runtime
+export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
   try {
     const formData = await req.formData();
     const file = formData.get('file') as Blob;
-    if (!file) return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
+    if (!file) {
+      return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
+    }
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+    
+    // Pass an empty pagerender function to prevent pdf-parse from looking for local fallback assets
     const pdfData = await pdfParse(buffer, { pagerender: () => {} });
     const textContext = pdfData.text;
 
-    if (!textContext.trim()) {
+    if (!textContext || !textContext.trim()) {
       return NextResponse.json({ error: 'Failed to extract text from PDF.' }, { status: 400 });
     }
 
@@ -59,6 +65,9 @@ export async function POST(req: Request) {
     Source Document Content Material:
     \${textContext}
     `;
+
+    // Lazily load the Gemini client here to avoid static evaluation crashes during compilation
+    const ai = getGeminiClient();
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',

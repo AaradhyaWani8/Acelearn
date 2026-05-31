@@ -1,7 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
 
-if (!process.env.GEMINI_API_KEY) {
-  throw new Error("Missing GEMINI_API_KEY environment variable");
+// Instead of creating the client instantly, wrap it in a function
+export function getGeminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY;
+  
+  if (!apiKey) {
+    throw new Error("Missing GEMINI_API_KEY environment variable");
+  }
+  
+  return new GoogleGenAI({ apiKey });
 }
-
-export const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
