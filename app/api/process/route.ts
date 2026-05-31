@@ -62,7 +62,7 @@ export async function POST(req: Request) {
     }
 
     Source Document Content Material:
-    \${textContext}
+    ${textContext}
     `;
 
     const ai = getGeminiClient();
