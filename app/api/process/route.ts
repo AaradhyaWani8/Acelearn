@@ -1,3 +1,4 @@
+export const runtime = 'nodejs';
 import { NextResponse } from 'next/server';
 import { ai } from '../../gemini';
 
@@ -12,7 +13,7 @@ export async function POST(req: Request) {
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    const pdfData = await pdfParse(buffer);
+    const pdfData = await pdfParse(buffer, { pagerender: () => {} });
     const textContext = pdfData.text;
 
     if (!textContext.trim()) {
