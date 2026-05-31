@@ -1,10 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getGeminiClient } from '../../gemini';
-import fs from 'fs';
-import path from 'path';
 
 const pdfParse = require('pdf-parse-fork'); 
-const officeParser = require('officeparser');
 
 export const runtime = 'nodejs';
 
@@ -23,40 +20,37 @@ export async function POST(req: Request) {
     const buffer = Buffer.from(arrayBuffer);
     
     let textContext = '';
+    let inlineFilePart: any = null;
 
-    // Bulletproof verification matching extensions OR MIME type keys
     const isPowerpoint = 
       fileName.endsWith('.pptx') || 
       fileName.endsWith('.ppt') || 
       fileType.includes('presentation') || 
-      fileType.includes('powerpoint');
+      fileType.includes('powerpoint') ||
+      fileType.includes('officedocument.presentationml');
 
     if (isPowerpoint) {
-      // Create a secure fallback random file name string structure
-      const safeName = fileName || `presentation-\${Date.now()}.pptx`;
-      const tempFilePath = path.join('/tmp', `upload-\${Date.now()}-\${safeName}`);
-      
-      fs.writeFileSync(tempFilePath, buffer);
-      
-      try {
-        textContext = await officeParser.parseOfficeAsync(tempFilePath);
-      } finally {
-        if (fs.existsSync(tempFilePath)) {
-          fs.unlinkSync(tempFilePath);
+      // Convert the PowerPoint buffer into a secure base64 string for native Gemini parsing
+      const base64Data = buffer.toString('base64');
+      inlineFilePart = {
+        inlineData: {
+          data: base64Data,
+          mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
         }
-      }
+      };
     } else {
-      // PDF Route
+      // Standard PDF processing route
       const pdfData = await pdfParse(buffer, { pagerender: () => {} });
       textContext = pdfData.text;
     }
 
-    if (!textContext || !textContext.trim()) {
-      return NextResponse.json({ error: 'Failed to extract text text content data from the document.' }, { status: 400 });
-    }
+    // Adjust prompt instructions based on file format structure
+    const sourceMaterialInstruction = isPowerpoint 
+      ? "Analyze the attached PowerPoint presentation slides directly to extract the core themes."
+      : `Analyze the provided study text down below:\n\n${textContext}`;
 
     const prompt = `
-    You are an elite, world-class educator. Analyze the provided study text and create a comprehensive, highly accurate study kit JSON response matching the specifications below.
+    You are an elite, world-class educator. Analyze the provided study material and create a comprehensive, highly accurate study kit JSON response matching the specifications below.
     
     CRITICAL INSTRUCTION: Return ONLY a raw JSON block. No markdown syntax wrapper, no "\`\`\`json", no backticks, no trailing annotations. Start with "{" and end with "}".
     
@@ -91,22 +85,31 @@ export async function POST(req: Request) {
       }
     }
 
-    Source Document Content Material:
-    \${textContext}
+    Source Material:
+    ${sourceMaterialInstruction}
     `;
 
     const ai = getGeminiClient();
 
+    // Construct content parts array based on format route requirements
+    const contentsArray: any[] = [];
+    if (isPowerpoint && inlineFilePart) {
+      contentsArray.push(inlineFilePart);
+    }
+    contentsArray.push({ text: prompt });
+
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
-      contents: prompt,
+      contents: contentsArray,
     });
 
     const cleanText = response.text?.trim() || '';
     const cleanJson = cleanText.replace(/^```json\s*/i, '').replace(/```$/, '').trim();
     
     const studyKit = JSON.parse(cleanJson);
-    studyKit.documentText = textContext; 
+    
+    // Fallback document context text for chat persistence state mapping
+    studyKit.documentText = textContext || "PowerPoint Presentation Slides Material Content Asset Base Context"; 
 
     return NextResponse.json(studyKit);
   } catch (error: any) {
