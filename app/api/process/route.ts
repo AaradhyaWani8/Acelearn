@@ -1,28 +1,37 @@
 import { NextResponse } from 'next/server';
 import { getGeminiClient } from '../../gemini';
 
-// Using the Vercel-optimized fork to stop runtime binary crashes
 const pdfParse = require('pdf-parse-fork'); 
+const officeParser = require('officeparser');
 
 export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
   try {
     const formData = await req.formData();
-    const file = formData.get('file') as Blob;
+    const file = formData.get('file') as Blob & { name?: string };
     if (!file) {
       return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
     }
 
+    const fileName = file.name || '';
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     
-    // Parse using the stable fork engine
-    const pdfData = await pdfParse(buffer);
-    const textContext = pdfData.text;
+    let textContext = '';
+
+    // Route processing based on file type / extension
+    if (fileName.endsWith('.pptx') || fileName.endsWith('.ppt')) {
+      // Extract text from PowerPoint slideshow
+      textContext = await officeParser.parseOfficeAsync(buffer);
+    } else {
+      // Extract text from standard PDF using the stable fork
+      const pdfData = await pdfParse(buffer, { pagerender: () => {} });
+      textContext = pdfData.text;
+    }
 
     if (!textContext || !textContext.trim()) {
-      return NextResponse.json({ error: 'Failed to extract text from PDF.' }, { status: 400 });
+      return NextResponse.json({ error: 'Failed to extract text from the document.' }, { status: 400 });
     }
 
     const prompt = `
@@ -81,6 +90,6 @@ export async function POST(req: Request) {
     return NextResponse.json(studyKit);
   } catch (error: any) {
     console.error(error);
-    return NextResponse.json({ error: 'Server parsing crash: ' + error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Server extraction processing crash: ' + error.message }, { status: 500 });
   }
 }
