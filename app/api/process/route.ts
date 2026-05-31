@@ -16,36 +16,43 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
     }
 
-    const fileName = file.name || '';
+    const fileName = (file.name || '').toLowerCase();
+    const fileType = (file.type || '').toLowerCase();
+    
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     
     let textContext = '';
 
-    if (fileName.endsWith('.pptx') || fileName.endsWith('.ppt')) {
-      // Create a temporary secure local file path inside Vercel's allowed /tmp folder
-      const tempFilePath = path.join('/tmp', `upload-\${Date.now()}-\${fileName}`);
+    // Bulletproof verification matching extensions OR MIME type keys
+    const isPowerpoint = 
+      fileName.endsWith('.pptx') || 
+      fileName.endsWith('.ppt') || 
+      fileType.includes('presentation') || 
+      fileType.includes('powerpoint');
+
+    if (isPowerpoint) {
+      // Create a secure fallback random file name string structure
+      const safeName = fileName || `presentation-\${Date.now()}.pptx`;
+      const tempFilePath = path.join('/tmp', `upload-\${Date.now()}-\${safeName}`);
       
-      // Write the presentation buffer to the temporary file
       fs.writeFileSync(tempFilePath, buffer);
       
       try {
-        // Parse using the file path string (100% stable in Serverless functions)
         textContext = await officeParser.parseOfficeAsync(tempFilePath);
       } finally {
-        // Clean up and delete the temporary file immediately to free memory
         if (fs.existsSync(tempFilePath)) {
           fs.unlinkSync(tempFilePath);
         }
       }
     } else {
-      // Standard PDF processing route
+      // PDF Route
       const pdfData = await pdfParse(buffer, { pagerender: () => {} });
       textContext = pdfData.text;
     }
 
     if (!textContext || !textContext.trim()) {
-      return NextResponse.json({ error: 'Failed to extract text from the document.' }, { status: 400 });
+      return NextResponse.json({ error: 'Failed to extract text text content data from the document.' }, { status: 400 });
     }
 
     const prompt = `
