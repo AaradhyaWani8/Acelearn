@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getGeminiClient } from '../../gemini';
+import fs from 'fs';
+import path from 'path';
 
 const pdfParse = require('pdf-parse-fork'); 
 const officeParser = require('officeparser');
@@ -20,12 +22,24 @@ export async function POST(req: Request) {
     
     let textContext = '';
 
-    // Route processing based on file type / extension
     if (fileName.endsWith('.pptx') || fileName.endsWith('.ppt')) {
-      // Extract text from PowerPoint slideshow
-      textContext = await officeParser.parseOfficeAsync(buffer);
+      // Create a temporary secure local file path inside Vercel's allowed /tmp folder
+      const tempFilePath = path.join('/tmp', `upload-\${Date.now()}-\${fileName}`);
+      
+      // Write the presentation buffer to the temporary file
+      fs.writeFileSync(tempFilePath, buffer);
+      
+      try {
+        // Parse using the file path string (100% stable in Serverless functions)
+        textContext = await officeParser.parseOfficeAsync(tempFilePath);
+      } finally {
+        // Clean up and delete the temporary file immediately to free memory
+        if (fs.existsSync(tempFilePath)) {
+          fs.unlinkSync(tempFilePath);
+        }
+      }
     } else {
-      // Extract text from standard PDF using the stable fork
+      // Standard PDF processing route
       const pdfData = await pdfParse(buffer, { pagerender: () => {} });
       textContext = pdfData.text;
     }
@@ -71,7 +85,7 @@ export async function POST(req: Request) {
     }
 
     Source Document Content Material:
-    ${textContext}
+    \${textContext}
     `;
 
     const ai = getGeminiClient();
