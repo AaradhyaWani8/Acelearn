@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { ai } from '../../gemini';
-const pdfParse = require('pdf-parse/lib/pdf-parse.js');export async function POST(req: Request) {
+
+// Using require to completely bypass any local TypeScript/Turbopack missing type definitions
+const pdfParse = require('pdf-parse'); 
+
+export async function POST(req: Request) {
   try {
     const formData = await req.formData();
     const file = formData.get('file') as Blob;
@@ -52,7 +56,7 @@ const pdfParse = require('pdf-parse/lib/pdf-parse.js');export async function POS
     }
 
     Source Document Content Material:
-    ${textContext}
+    \${textContext}
     `;
 
     const response = await ai.models.generateContent({
