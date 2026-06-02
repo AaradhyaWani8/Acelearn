@@ -27,7 +27,7 @@ export async function POST(req: Request) {
 
     const prompt = `
     You are an elite, world-class educator. Analyze the provided study text and create a comprehensive, highly accurate study kit JSON response matching the specifications below.
-    
+  
     CRITICAL INSTRUCTION: Return ONLY a raw JSON block. No markdown syntax wrapper, no "\`\`\`json", no backticks, no trailing annotations. Start with "{" and end with "}".
     
     Format target template object structure:
