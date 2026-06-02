@@ -14,7 +14,8 @@ export function FileUpload({ onUploadSuccess }: { onUploadSuccess: (data: any) =
     const formData = new FormData();
     formData.append('file', file);
     try {
-      const endpoint = file.type.includes('presentation') ? '/api/process-ppt' : '/api/process';
+      const isPPT = file.type.includes('presentation') || file.type.includes('powerpoint');
+      const endpoint = isPPT ? '/api/process-ppt' : '/api/process';
       const res = await fetch(endpoint, { method: 'POST', body: formData });
       if (!res.ok) throw new Error('Failed to process document.');
       const data = await res.json();
@@ -236,15 +237,20 @@ export function ChatWindow({ documentText }: { documentText: string }) {
   const send = async (msg: string) => {
     if (!msg.trim() || loading) return;
     setInput('');
-    setMessages(p => [...p, { role: 'user', text: msg }]);
+    // Build the full conversation synchronously so the new user message is included
+    const fullConversation = [...messages, { role: 'user' as const, text: msg }];
+    setMessages(fullConversation);
     setLoading(true);
     try {
       const res = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg, documentText, history: messages.map(m => ({ role: m.role, parts: [{ text: m.text }] })) })
+        body: JSON.stringify({
+          messages: fullConversation.map(m => ({ role: m.role, content: m.text })),
+          documentText,
+        })
       });
       const data = await res.json();
-      setMessages(p => [...p, { role: 'model', text: data.reply }]);
+      setMessages(p => [...p, { role: 'model', text: data.content || 'Something went wrong. Please try again.' }]);
     } catch {
       setMessages(p => [...p, { role: 'model', text: 'Something went wrong. Please try again.' }]);
     } finally { setLoading(false); }
